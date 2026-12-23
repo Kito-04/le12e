@@ -5,13 +5,19 @@ name: App iPhone
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Type de Mac GitHub
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-26-intel, macos-15, macos-15-intel]
   push:
     branches: [main]
     paths-ignore:
       - '**/*.md'
 
 concurrency:
-  group: iphone-${{ github.ref }}
+  group: iphone-${{ github.ref }}-${{ inputs.runner || 'macos-26' }}
   cancel-in-progress: true
 
 permissions:
@@ -20,7 +26,8 @@ permissions:
 jobs:
   ipa:
     name: Fabriquer le .ipa
-    runs-on: macos-26
+    # Les Mac Apple Silicon gratuits sont parfois saturés : on peut choisir un Mac Intel au lancement manuel.
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
