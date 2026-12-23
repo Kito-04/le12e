@@ -1,0 +1,70 @@
+# Fabrique l'app iPhone (.ipa non signé) sur un Mac de GitHub.
+# Le fichier se récupère dans l'onglet Actions (ou avec `gh run download`),
+# puis s'installe sur l'iPhone avec Sideloadly et un identifiant Apple gratuit.
+name: App iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: Fabriquer le .ipa
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Générer le projet iOS (Expo prebuild + CocoaPods)
+        run: npx expo prebuild --platform ios
+
+      - name: Compiler en Release, sans signature
+        run: |
+          xcodebuild -version
+          WORKSPACE=$(find ios -maxdepth 1 -name '*.xcworkspace' | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          echo "Projet : $WORKSPACE, schéma : $SCHEME"
+          xcodebuild -quiet \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Emballer le .ipa
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$APP" || { echo "Aucune app compilée trouvée"; exit 1; }
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Le12e.ipa Payload
+          ls -lh Le12e.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Le12e-iphone
+          path: Le12e.ipa
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
